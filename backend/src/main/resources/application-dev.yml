@@ -1,3 +1,9 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/findback}
+    username: ${POSTGRES_USER:findback}
+    password: ${POSTGRES_PASSWORD:findback_dev}
+
 management:
   endpoint:
     health:
