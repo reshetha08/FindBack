@@ -28,3 +28,11 @@ management:
 
 app:
   timezone: Asia/Kolkata
+  jwt:
+    expiration-minutes: 60
+  verification:
+    token-expiration-hours: 24
+  cors:
+    allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  mail:
+    from: ${MAIL_FROM:no-reply@findback.local}

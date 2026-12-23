@@ -10,5 +10,10 @@ management:
       show-details: always
 
 app:
-  # Empty list disables college email domain restriction in dev.
-  allowed-email-domains: []
+  # Empty disables college email domain restriction in dev.
+  allowed-email-domains: ""
+  jwt:
+    # Dev-only fallback; set JWT_SECRET env var in real environments.
+    secret: ${JWT_SECRET:dev-only-findback-jwt-secret-key-change-me-32bytes}
+  verification:
+    base-url: ${APP_BASE_URL:http://localhost:8080}
