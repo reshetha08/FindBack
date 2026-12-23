@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: findback-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-findback}
+      POSTGRES_USER: ${POSTGRES_USER:-findback}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-findback_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - findback_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-findback} -d ${POSTGRES_DB:-findback}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  findback_pgdata:

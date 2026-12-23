@@ -1,0 +1,8 @@
+management:
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  # Empty list disables college email domain restriction in dev.
+  allowed-email-domains: []

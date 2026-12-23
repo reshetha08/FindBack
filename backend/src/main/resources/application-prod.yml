@@ -1,0 +1,8 @@
+management:
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  # Placeholder until the real college email domain is configured.
+  allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:college.edu}
