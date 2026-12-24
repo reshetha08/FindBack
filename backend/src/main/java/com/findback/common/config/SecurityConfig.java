@@ -56,6 +56,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/auth/verify").permitAll()
 						.requestMatchers("/api/v1/admin/**").hasRole("COORDINATOR")
+						.requestMatchers("/api/v1/desk/**").hasRole("DESK_STAFF")
 						.anyRequest().authenticated())
 				.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 		return http.build();

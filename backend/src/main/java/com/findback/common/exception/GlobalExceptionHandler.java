@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -65,6 +66,11 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MissingServletRequestParameterException.class)
 	public ProblemDetail handleMissingParam(MissingServletRequestParameterException ex) {
 		return problem(HttpStatus.BAD_REQUEST, "Missing Parameter", "Required parameter is missing: " + ex.getParameterName());
+	}
+
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ProblemDetail handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+		return problem(HttpStatus.valueOf(413), "File Too Large", "Uploaded photo must not exceed 5 MB");
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
