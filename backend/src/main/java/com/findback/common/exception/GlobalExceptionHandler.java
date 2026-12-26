@@ -50,6 +50,11 @@ public class GlobalExceptionHandler {
 		return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());
 	}
 
+	@ExceptionHandler(TooManyRequestsException.class)
+	public ProblemDetail handleTooManyRequests(TooManyRequestsException ex) {
+		return problem(HttpStatus.valueOf(429), "Too Many Requests", ex.getMessage());
+	}
+
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
 		ProblemDetail detail = problem(HttpStatus.BAD_REQUEST, "Validation Failed", "One or more fields are invalid");

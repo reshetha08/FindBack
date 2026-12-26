@@ -6,6 +6,9 @@ import com.findback.category.CategoryRepository;
 import com.findback.category.QuestionTemplate;
 import com.findback.category.QuestionTemplateRepository;
 import com.findback.category.RiskLevel;
+import com.findback.claim.Claim;
+import com.findback.claim.ClaimRepository;
+import com.findback.claim.ClaimStatus;
 import com.findback.common.audit.AuditService;
 import com.findback.common.exception.ForbiddenActionException;
 import com.findback.common.exception.NotFoundException;
@@ -67,6 +70,7 @@ public class ItemService {
 	private final PlaceRepository placeRepository;
 	private final DeskRepository deskRepository;
 	private final UserRepository userRepository;
+	private final ClaimRepository claimRepository;
 	private final PhotoStorage photoStorage;
 	private final EmailService emailService;
 	private final AuditService auditService;
@@ -80,6 +84,7 @@ public class ItemService {
 			PlaceRepository placeRepository,
 			DeskRepository deskRepository,
 			UserRepository userRepository,
+			ClaimRepository claimRepository,
 			PhotoStorage photoStorage,
 			EmailService emailService,
 			AuditService auditService,
@@ -91,6 +96,7 @@ public class ItemService {
 		this.placeRepository = placeRepository;
 		this.deskRepository = deskRepository;
 		this.userRepository = userRepository;
+		this.claimRepository = claimRepository;
 		this.photoStorage = photoStorage;
 		this.emailService = emailService;
 		this.auditService = auditService;
@@ -377,7 +383,7 @@ public class ItemService {
 				String deskName = item.getDesk().getName();
 				String body = "Hello " + owner.getFullName() + ",\n\n"
 						+ "Your ID card was found and is held at " + deskName + ".\n"
-						+ "Please collect it from " + deskName + " desk.\n";
+						+ "Please collect it from " + deskName + ".\n";
 				emailService.sendEmail(owner.getEmail(), "Your ID card was found", body);
 			});
 		}
@@ -395,14 +401,24 @@ public class ItemService {
 		}
 
 		ItemStatus previousStatus = item.getStatus();
+		Instant now = Instant.now();
 		item.setStatus(ItemStatus.CANCELLED);
-		item.setClosedAt(Instant.now());
+		item.setClosedAt(now);
+
+		List<Claim> pendingClaims = claimRepository.findByItemIdAndStatus(item.getId(), ClaimStatus.PENDING);
+		User staffUser = userRepository.getReferenceById(staff.id());
+		for (Claim claim : pendingClaims) {
+			claim.setStatus(ClaimStatus.NOT_SELECTED);
+			claim.setDecidedBy(staffUser);
+			claim.setDecidedAt(now);
+		}
 
 		String reason = request != null ? normalizeOptional(request.reason()) : null;
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("previousStatus", previousStatus.name());
 		details.put("newStatus", item.getStatus().name());
 		details.put("reason", reason);
+		details.put("claimsNotSelected", pendingClaims.size());
 		auditService.log(staff.id(), "ITEM_CANCELLED_BY_STAFF", "ITEM", item.getId(), details);
 
 		return toStaffResponse(item);
