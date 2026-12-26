@@ -2,11 +2,20 @@ package com.findback.item;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface ItemRepository extends JpaRepository<Item, Long> {
+public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificationExecutor<Item> {
+
+	@Override
+	@EntityGraph(attributePaths = {"category", "place", "desk"})
+	Page<Item> findAll(Specification<Item> spec, Pageable pageable);
 
 	@Query(value = "SELECT nextval('item_reference_seq')", nativeQuery = true)
 	Long nextReferenceNumber();
@@ -61,4 +70,15 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 			ORDER BY i.createdAt DESC, i.id DESC
 			""")
 	List<Item> findByDeskIdAndStatusWithDetails(@Param("deskId") Long deskId, @Param("status") ItemStatus status);
+
+	@Query("""
+			SELECT i FROM Item i
+			JOIN FETCH i.desk
+			JOIN FETCH i.category
+			WHERE i.status = com.findback.item.ItemStatus.OPEN
+			  AND i.category.idCard = true
+			  AND UPPER(i.idCardRegNo) = UPPER(:regNo)
+			ORDER BY i.foundDate DESC, i.id DESC
+			""")
+	List<Item> findOpenIdCardNoticesByRegNo(@Param("regNo") String regNo);
 }

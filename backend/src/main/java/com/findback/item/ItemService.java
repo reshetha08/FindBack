@@ -10,14 +10,18 @@ import com.findback.common.audit.AuditService;
 import com.findback.common.exception.ForbiddenActionException;
 import com.findback.common.exception.NotFoundException;
 import com.findback.common.exception.RuleViolationException;
+import com.findback.common.mail.EmailService;
 import com.findback.common.storage.PhotoStorage;
 import com.findback.desk.Desk;
 import com.findback.desk.DeskRepository;
 import com.findback.item.dto.CancelItemRequest;
 import com.findback.item.dto.CreateItemRequest;
 import com.findback.item.dto.FinderItemResponse;
+import com.findback.item.dto.IdCardNoticeResponse;
 import com.findback.item.dto.ItemAnswerRequest;
 import com.findback.item.dto.ItemAnswerResponse;
+import com.findback.item.dto.PublicItemPageResponse;
+import com.findback.item.dto.PublicItemResponse;
 import com.findback.item.dto.StaffItemResponse;
 import com.findback.item.dto.TransferItemRequest;
 import com.findback.place.Place;
@@ -26,6 +30,8 @@ import com.findback.user.Role;
 import com.findback.user.User;
 import com.findback.user.UserRepository;
 import com.findback.user.UserStatus;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +43,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -46,6 +57,8 @@ public class ItemService {
 
 	private static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
 	private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+	private static final int MAX_SEARCH_QUERY_LENGTH = 100;
+	private static final int MAX_PAGE_SIZE = 50;
 
 	private final ItemRepository itemRepository;
 	private final ItemAnswerRepository itemAnswerRepository;
@@ -55,6 +68,7 @@ public class ItemService {
 	private final DeskRepository deskRepository;
 	private final UserRepository userRepository;
 	private final PhotoStorage photoStorage;
+	private final EmailService emailService;
 	private final AuditService auditService;
 	private final ZoneId appZoneId;
 
@@ -67,6 +81,7 @@ public class ItemService {
 			DeskRepository deskRepository,
 			UserRepository userRepository,
 			PhotoStorage photoStorage,
+			EmailService emailService,
 			AuditService auditService,
 			@Value("${app.timezone:Asia/Kolkata}") String appTimezone) {
 		this.itemRepository = itemRepository;
@@ -77,6 +92,7 @@ public class ItemService {
 		this.deskRepository = deskRepository;
 		this.userRepository = userRepository;
 		this.photoStorage = photoStorage;
+		this.emailService = emailService;
 		this.auditService = auditService;
 		this.appZoneId = ZoneId.of(appTimezone);
 	}
@@ -197,6 +213,94 @@ public class ItemService {
 	}
 
 	@Transactional(readOnly = true)
+	public PublicItemPageResponse searchPublicItems(
+			Long categoryId,
+			Long placeId,
+			Long deskId,
+			LocalDate from,
+			LocalDate to,
+			String q,
+			int page,
+			int size) {
+		if (page < 0) {
+			throw new RuleViolationException("page must be greater than or equal to 0");
+		}
+		if (size < 1) {
+			throw new RuleViolationException("size must be greater than or equal to 1");
+		}
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new RuleViolationException("from date cannot be after to date");
+		}
+
+		String trimmedQuery = q != null ? q.trim() : null;
+		if (trimmedQuery != null && trimmedQuery.length() > MAX_SEARCH_QUERY_LENGTH) {
+			throw new RuleViolationException("Search query must not exceed " + MAX_SEARCH_QUERY_LENGTH + " characters");
+		}
+
+		int effectiveSize = Math.min(size, MAX_PAGE_SIZE);
+		Pageable pageable = PageRequest.of(
+				page,
+				effectiveSize,
+				Sort.by(Sort.Order.desc("foundDate"), Sort.Order.desc("id")));
+
+		Specification<Item> spec = (root, query, cb) -> {
+			Join<Item, Category> category = root.join("category");
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("status"), ItemStatus.OPEN));
+			predicates.add(cb.isFalse(category.get("idCard")));
+
+			if (categoryId != null) {
+				predicates.add(cb.equal(category.get("id"), categoryId));
+			}
+			if (placeId != null) {
+				predicates.add(cb.equal(root.get("place").get("id"), placeId));
+			}
+			if (deskId != null) {
+				predicates.add(cb.equal(root.get("desk").get("id"), deskId));
+			}
+			if (from != null) {
+				predicates.add(cb.greaterThanOrEqualTo(root.<LocalDate>get("foundDate"), from));
+			}
+			if (to != null) {
+				predicates.add(cb.lessThanOrEqualTo(root.<LocalDate>get("foundDate"), to));
+			}
+			if (trimmedQuery != null && !trimmedQuery.isEmpty()) {
+				String pattern = "%" + escapeLike(trimmedQuery.toLowerCase(Locale.ROOT)) + "%";
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(root.<String>get("publicDescription"), "")), pattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(root.<String>get("privateDescription"), "")), pattern, '\\'),
+						cb.like(cb.lower(category.<String>get("name")), pattern, '\\')));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<PublicItemResponse> results = itemRepository.findAll(spec, pageable).map(PublicItemResponse::from);
+		return PublicItemPageResponse.from(results);
+	}
+
+	@Transactional(readOnly = true)
+	public PublicItemResponse getPublicItem(Long itemId) {
+		Item item = findItemOrThrow(itemId);
+		if (item.getStatus() != ItemStatus.OPEN || item.getCategory().isIdCard()) {
+			throw new NotFoundException("Item not found");
+		}
+		return PublicItemResponse.from(item);
+	}
+
+	@Transactional(readOnly = true)
+	public List<IdCardNoticeResponse> getMyIdCardNotices(Long userId) {
+		User user = userRepository.findById(userId)
+				.orElseThrow(() -> new NotFoundException("User not found"));
+		String regNo = normalizeOptionalUpper(user.getRegNo());
+		if (regNo == null) {
+			return List.of();
+		}
+		return itemRepository.findOpenIdCardNoticesByRegNo(regNo).stream()
+				.map(IdCardNoticeResponse::from)
+				.toList();
+	}
+
+	@Transactional(readOnly = true)
 	public List<FinderItemResponse> listMyItems(Long userId) {
 		List<Item> items = itemRepository.findByFinderIdWithDetails(userId);
 		Map<Long, List<ItemAnswer>> answersByItem = loadAnswersByItem(items);
@@ -267,6 +371,16 @@ public class ItemService {
 		details.put("newStatus", item.getStatus().name());
 		details.put("deskId", item.getDesk().getId());
 		auditService.log(staff.id(), "ITEM_RECEIVED", "ITEM", item.getId(), details);
+
+		if (item.getCategory().isIdCard() && item.getIdCardRegNo() != null) {
+			userRepository.findByRegNoIgnoreCase(item.getIdCardRegNo()).ifPresent(owner -> {
+				String deskName = item.getDesk().getName();
+				String body = "Hello " + owner.getFullName() + ",\n\n"
+						+ "Your ID card was found and is held at " + deskName + ".\n"
+						+ "Please collect it from " + deskName + " desk.\n";
+				emailService.sendEmail(owner.getEmail(), "Your ID card was found", body);
+			});
+		}
 
 		return toStaffResponse(item);
 	}
@@ -476,6 +590,13 @@ public class ItemService {
 				.map(ItemAnswerResponse::from)
 				.toList();
 		return StaffItemResponse.from(item, answers);
+	}
+
+	private String escapeLike(String value) {
+		return value
+				.replace("\\", "\\\\")
+				.replace("%", "\\%")
+				.replace("_", "\\_");
 	}
 
 	private String normalizeOptional(String value) {

@@ -15,5 +15,5 @@ public record CreateItemRequest(
 		@Size(max = 1000) String privateDescription,
 		@Size(max = 500) String finderNote,
 		@Size(max = 50) String idCardRegNo,
-		@Valid List<ItemAnswerRequest> answers) {
+		List<@Valid ItemAnswerRequest> answers) {
 }

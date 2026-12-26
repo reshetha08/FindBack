@@ -3,8 +3,12 @@ package com.findback.item;
 import com.findback.auth.jwt.AuthUser;
 import com.findback.item.dto.CreateItemRequest;
 import com.findback.item.dto.FinderItemResponse;
+import com.findback.item.dto.PublicItemPageResponse;
+import com.findback.item.dto.PublicItemResponse;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +47,24 @@ public class ItemController {
 			@RequestParam PhotoType type,
 			@RequestParam("file") MultipartFile file) {
 		return itemService.uploadPhoto(currentUser, id, type, file);
+	}
+
+	@GetMapping
+	public PublicItemPageResponse searchItems(
+			@RequestParam(required = false) Long categoryId,
+			@RequestParam(required = false) Long placeId,
+			@RequestParam(required = false) Long deskId,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			@RequestParam(required = false) String q,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return itemService.searchPublicItems(categoryId, placeId, deskId, from, to, q, page, size);
+	}
+
+	@GetMapping("/{id}")
+	public PublicItemResponse getPublicItem(@PathVariable Long id) {
+		return itemService.getPublicItem(id);
 	}
 
 	@GetMapping("/mine")
