@@ -10,6 +10,7 @@ import com.findback.claim.Claim;
 import com.findback.claim.ClaimRepository;
 import com.findback.claim.ClaimStatus;
 import com.findback.common.audit.AuditService;
+import com.findback.common.exception.ConflictException;
 import com.findback.common.exception.ForbiddenActionException;
 import com.findback.common.exception.NotFoundException;
 import com.findback.common.exception.RuleViolationException;
@@ -429,9 +430,10 @@ public class ItemService {
 		Item item = findItemOrThrow(itemId);
 		requireSameDesk(staff, item);
 
-		if (item.getStatus() != ItemStatus.PENDING_DROP
-				&& item.getStatus() != ItemStatus.OPEN
-				&& item.getStatus() != ItemStatus.CLAIM_ACCEPTED) {
+		if (item.getStatus() == ItemStatus.CLAIM_ACCEPTED) {
+			throw new ConflictException("Items with an accepted claim cannot be transferred");
+		}
+		if (item.getStatus() != ItemStatus.PENDING_DROP && item.getStatus() != ItemStatus.OPEN) {
 			throw new RuleViolationException("Items in status " + item.getStatus() + " cannot be transferred");
 		}
 
