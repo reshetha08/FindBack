@@ -83,9 +83,7 @@ public class HandoverService {
 		if (!item.getDesk().getId().equals(staffDeskId)) {
 			throw new ForbiddenActionException("You can only hand over items assigned to your own desk");
 		}
-		if (item.getStatus() != ItemStatus.CLAIM_ACCEPTED) {
-			throw new ConflictException("Only CLAIM_ACCEPTED items can be returned");
-		}
+		item.getStatus().assertCanTransitionTo(ItemStatus.RETURNED, "Only CLAIM_ACCEPTED items can be returned");
 		if (item.getAcceptedClaimId() == null) {
 			throw new ConflictException("Item does not have an accepted claim");
 		}

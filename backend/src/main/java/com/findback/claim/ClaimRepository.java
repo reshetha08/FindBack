@@ -45,8 +45,43 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
 	List<Claim> findByItemIdAndStatus(Long itemId, ClaimStatus status);
 
+	boolean existsByItemIdAndStatus(Long itemId, ClaimStatus status);
+
+	@Query("""
+			SELECT c.id FROM Claim c
+			WHERE c.item.id = :itemId
+			  AND c.id <> :acceptedClaimId
+			  AND c.status = com.findback.claim.ClaimStatus.PENDING
+			""")
+	List<Long> findOtherPendingClaimIds(@Param("itemId") Long itemId, @Param("acceptedClaimId") Long acceptedClaimId);
+
 	@Query("SELECT c.item.id FROM Claim c WHERE c.id = :id")
 	Optional<Long> findItemIdById(@Param("id") Long id);
+
+	@Query("""
+			SELECT c.id FROM Claim c
+			JOIN c.item i
+			WHERE i.status = com.findback.item.ItemStatus.CLAIM_ACCEPTED
+			  AND i.acceptedClaimId = c.id
+			  AND c.status = com.findback.claim.ClaimStatus.ACCEPTED
+			  AND c.acceptedAt IS NOT NULL
+			  AND c.acceptedAt < :cutoff
+			  AND c.reminderSentAt IS NULL
+			ORDER BY c.id ASC
+			""")
+	List<Long> findAcceptedIdsForReminder(@Param("cutoff") Instant cutoff);
+
+	@Query("""
+			SELECT c.id FROM Claim c
+			JOIN c.item i
+			WHERE i.status = com.findback.item.ItemStatus.CLAIM_ACCEPTED
+			  AND i.acceptedClaimId = c.id
+			  AND c.status = com.findback.claim.ClaimStatus.ACCEPTED
+			  AND c.acceptedAt IS NOT NULL
+			  AND c.acceptedAt < :cutoff
+			ORDER BY c.id ASC
+			""")
+	List<Long> findAcceptedIdsForNotCollected(@Param("cutoff") Instant cutoff);
 
 	@Modifying
 	@Query("""

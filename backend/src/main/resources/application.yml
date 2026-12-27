@@ -46,3 +46,11 @@ app:
     api-secret: ${CLOUDINARY_API_SECRET:}
   claims:
     max-per-day: 3
+  jobs:
+    enabled: true
+    cron: "0 30 2 * * *"
+    pending-drop-days: 3
+    accepted-reminder-days: 7
+    accepted-expire-days: 14
+    open-expire-days: 30
+    retention-days: 30

@@ -1,6 +1,7 @@
 package com.findback.item;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -87,4 +88,46 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
 			ORDER BY i.foundDate DESC, i.id DESC
 			""")
 	List<Item> findOpenIdCardNoticesByRegNo(@Param("regNo") String regNo);
+
+	@Query("""
+			SELECT i.id FROM Item i
+			WHERE i.status = com.findback.item.ItemStatus.PENDING_DROP
+			  AND i.createdAt < :cutoff
+			ORDER BY i.id ASC
+			""")
+	List<Long> findPendingDropIdsCreatedBefore(@Param("cutoff") Instant cutoff);
+
+	@Query("""
+			SELECT i.id FROM Item i
+			WHERE i.status = com.findback.item.ItemStatus.OPEN
+			  AND i.receivedAt IS NOT NULL
+			  AND i.receivedAt < :cutoff
+			  AND NOT EXISTS (
+			      SELECT 1 FROM Claim c
+			      WHERE c.item.id = i.id
+			        AND c.status = com.findback.claim.ClaimStatus.PENDING
+			  )
+			ORDER BY i.id ASC
+			""")
+	List<Long> findOpenIdsForExpiry(@Param("cutoff") Instant cutoff);
+
+	@Query("""
+			SELECT i.id FROM Item i
+			WHERE i.status IN (
+			          com.findback.item.ItemStatus.RETURNED,
+			          com.findback.item.ItemStatus.CANCELLED,
+			          com.findback.item.ItemStatus.EXPIRED
+			      )
+			  AND i.closedAt IS NOT NULL
+			  AND i.closedAt < :cutoff
+			  AND (
+			      i.privateDescription IS NOT NULL
+			      OR i.privatePhotoUrl IS NOT NULL
+			      OR i.idCardRegNo IS NOT NULL
+			      OR EXISTS (SELECT 1 FROM ItemAnswer ia WHERE ia.item.id = i.id)
+			      OR EXISTS (SELECT 1 FROM ClaimAnswer ca WHERE ca.claim.item.id = i.id)
+			  )
+			ORDER BY i.id ASC
+			""")
+	List<Long> findClosedIdsWithPrivateData(@Param("cutoff") Instant cutoff);
 }

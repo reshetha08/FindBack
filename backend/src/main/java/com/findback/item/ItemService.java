@@ -325,6 +325,7 @@ public class ItemService {
 		if (item.getStatus() != ItemStatus.PENDING_DROP) {
 			throw new RuleViolationException("You can only cancel an item while it is PENDING_DROP");
 		}
+		item.getStatus().assertCanTransitionTo(ItemStatus.CANCELLED);
 
 		ItemStatus previousStatus = item.getStatus();
 		item.setStatus(ItemStatus.CANCELLED);
@@ -361,8 +362,9 @@ public class ItemService {
 		requireSameDesk(staff, item);
 
 		if (item.getStatus() != ItemStatus.PENDING_DROP) {
-			throw new RuleViolationException("Only PENDING_DROP items can be received");
+			throw new ConflictException("Only PENDING_DROP items can be received");
 		}
+		item.getStatus().assertCanTransitionTo(ItemStatus.OPEN, "Only PENDING_DROP items can be received");
 		if (item.getCategory().isRequiresPublicPhoto() && item.getPublicPhotoUrl() == null) {
 			throw new RuleViolationException("A public photo must be uploaded before receiving this item");
 		}
@@ -397,9 +399,9 @@ public class ItemService {
 		Item item = findItemOrThrow(itemId);
 		requireSameDesk(staff, item);
 
-		if (item.getStatus() != ItemStatus.PENDING_DROP && item.getStatus() != ItemStatus.OPEN) {
-			throw new RuleViolationException("Only PENDING_DROP or OPEN items can be cancelled by staff");
-		}
+		item.getStatus().assertCanTransitionTo(
+				ItemStatus.CANCELLED,
+				"Only PENDING_DROP or OPEN items can be cancelled by staff");
 
 		ItemStatus previousStatus = item.getStatus();
 		Instant now = Instant.now();
@@ -409,9 +411,15 @@ public class ItemService {
 		List<Claim> pendingClaims = claimRepository.findByItemIdAndStatus(item.getId(), ClaimStatus.PENDING);
 		User staffUser = userRepository.getReferenceById(staff.id());
 		for (Claim claim : pendingClaims) {
+			claim.getStatus().assertCanTransitionTo(ClaimStatus.NOT_SELECTED);
 			claim.setStatus(ClaimStatus.NOT_SELECTED);
 			claim.setDecidedBy(staffUser);
 			claim.setDecidedAt(now);
+
+			Map<String, Object> claimDetails = new LinkedHashMap<>();
+			claimDetails.put("itemId", item.getId());
+			claimDetails.put("reason", "ITEM_CANCELLED");
+			auditService.log(staff.id(), "CLAIM_NOT_SELECTED", "CLAIM", claim.getId(), claimDetails);
 		}
 
 		String reason = request != null ? normalizeOptional(request.reason()) : null;

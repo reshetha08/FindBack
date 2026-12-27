@@ -162,9 +162,7 @@ public class ClaimService {
 		if (!claim.getClaimant().getId().equals(currentUser.id())) {
 			throw new NotFoundException("Claim not found");
 		}
-		if (claim.getStatus() != ClaimStatus.PENDING) {
-			throw new ConflictException("Only PENDING claims can be withdrawn");
-		}
+		claim.getStatus().assertCanTransitionTo(ClaimStatus.WITHDRAWN, "Only PENDING claims can be withdrawn");
 
 		claim.setStatus(ClaimStatus.WITHDRAWN);
 

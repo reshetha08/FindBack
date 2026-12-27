@@ -4,7 +4,6 @@ import com.findback.auth.jwt.AuthUser;
 import com.findback.claim.dto.DeclineClaimRequest;
 import com.findback.claim.dto.DeskClaimResponse;
 import com.findback.common.audit.AuditService;
-import com.findback.common.exception.ConflictException;
 import com.findback.common.exception.ForbiddenActionException;
 import com.findback.common.exception.NotFoundException;
 import com.findback.common.exception.RuleViolationException;
@@ -70,12 +69,10 @@ public class ClaimReviewService {
 		if (claim.getClaimant().getId().equals(staff.id())) {
 			throw new ForbiddenActionException("You cannot review your own claim");
 		}
-		if (claim.getStatus() != ClaimStatus.PENDING) {
-			throw new ConflictException("Only PENDING claims can be accepted");
-		}
-		if (item.getStatus() != ItemStatus.OPEN) {
-			throw new ConflictException("Claims can only be accepted while the item is OPEN");
-		}
+		claim.getStatus().assertCanTransitionTo(ClaimStatus.ACCEPTED, "Only PENDING claims can be accepted");
+		item.getStatus().assertCanTransitionTo(
+				ItemStatus.CLAIM_ACCEPTED,
+				"Claims can only be accepted while the item is OPEN");
 
 		Instant now = Instant.now();
 		User staffUser = userRepository.getReferenceById(staff.id());
@@ -87,8 +84,16 @@ public class ClaimReviewService {
 		item.setStatus(ItemStatus.CLAIM_ACCEPTED);
 		item.setAcceptedClaimId(claim.getId());
 
+		List<Long> otherPendingIds = claimRepository.findOtherPendingClaimIds(item.getId(), claim.getId());
 		int notSelectedCount = claimRepository.markOtherPendingClaimsNotSelected(
 				item.getId(), claim.getId(), staffUser, now);
+
+		for (Long otherClaimId : otherPendingIds) {
+			Map<String, Object> notSelectedDetails = new LinkedHashMap<>();
+			notSelectedDetails.put("itemId", item.getId());
+			notSelectedDetails.put("acceptedClaimId", claim.getId());
+			auditService.log(staff.id(), "CLAIM_NOT_SELECTED", "CLAIM", otherClaimId, notSelectedDetails);
+		}
 
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("itemId", item.getId());
@@ -118,9 +123,7 @@ public class ClaimReviewService {
 		if (claim.getClaimant().getId().equals(staff.id())) {
 			throw new ForbiddenActionException("You cannot review your own claim");
 		}
-		if (claim.getStatus() != ClaimStatus.PENDING) {
-			throw new ConflictException("Only PENDING claims can be declined");
-		}
+		claim.getStatus().assertCanTransitionTo(ClaimStatus.DECLINED, "Only PENDING claims can be declined");
 
 		Instant now = Instant.now();
 		User staffUser = userRepository.getReferenceById(staff.id());
