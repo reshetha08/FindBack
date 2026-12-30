@@ -20,6 +20,12 @@ management:
     health:
       show-details: never
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 app:
   # Placeholder until the real college email domain is configured.
   allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:college.edu}

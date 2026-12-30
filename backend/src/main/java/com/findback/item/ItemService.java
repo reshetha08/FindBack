@@ -46,6 +46,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -59,6 +61,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ItemService {
 
+	private static final Logger log = LoggerFactory.getLogger(ItemService.class);
 	private static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
 	private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 	private static final int MAX_SEARCH_QUERY_LENGTH = 100;
@@ -205,10 +208,18 @@ public class ItemService {
 		String contentType = file.getContentType().toLowerCase(Locale.ROOT);
 		String url = photoStorage.upload(bytes, contentType, "findback/items/" + item.getReferenceCode());
 
+		String oldUrl = photoType == PhotoType.PUBLIC ? item.getPublicPhotoUrl() : item.getPrivatePhotoUrl();
 		if (photoType == PhotoType.PUBLIC) {
 			item.setPublicPhotoUrl(url);
 		} else {
 			item.setPrivatePhotoUrl(url);
+		}
+		if (oldUrl != null) {
+			try {
+				photoStorage.delete(oldUrl);
+			} catch (Exception ex) {
+				log.warn("Failed to delete replaced {} photo for item id={}", photoType, item.getId(), ex);
+			}
 		}
 
 		Map<String, Object> details = new LinkedHashMap<>();

@@ -6,6 +6,7 @@ import com.findback.claim.ClaimRepository;
 import com.findback.claim.ClaimStatus;
 import com.findback.common.audit.AuditService;
 import com.findback.common.mail.EmailService;
+import com.findback.common.storage.PhotoStorage;
 import com.findback.item.Item;
 import com.findback.item.ItemAnswerRepository;
 import com.findback.item.ItemRepository;
@@ -13,16 +14,21 @@ import com.findback.item.ItemStatus;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class JobItemProcessor {
 
+	private static final Logger log = LoggerFactory.getLogger(JobItemProcessor.class);
+
 	private final ItemRepository itemRepository;
 	private final ItemAnswerRepository itemAnswerRepository;
 	private final ClaimRepository claimRepository;
 	private final ClaimAnswerRepository claimAnswerRepository;
+	private final PhotoStorage photoStorage;
 	private final AuditService auditService;
 	private final EmailService emailService;
 
@@ -31,12 +37,14 @@ public class JobItemProcessor {
 			ItemAnswerRepository itemAnswerRepository,
 			ClaimRepository claimRepository,
 			ClaimAnswerRepository claimAnswerRepository,
+			PhotoStorage photoStorage,
 			AuditService auditService,
 			EmailService emailService) {
 		this.itemRepository = itemRepository;
 		this.itemAnswerRepository = itemAnswerRepository;
 		this.claimRepository = claimRepository;
 		this.claimAnswerRepository = claimAnswerRepository;
+		this.photoStorage = photoStorage;
 		this.auditService = auditService;
 		this.emailService = emailService;
 	}
@@ -190,6 +198,14 @@ public class JobItemProcessor {
 				&& !clearedPrivatePhotoUrl
 				&& !clearedIdCardRegNo) {
 			return false;
+		}
+
+		if (item.getPrivatePhotoUrl() != null) {
+			try {
+				photoStorage.delete(item.getPrivatePhotoUrl());
+			} catch (Exception ex) {
+				log.warn("Failed to delete private photo during cleanup for item id={}", item.getId(), ex);
+			}
 		}
 
 		item.setPrivateDescription(null);

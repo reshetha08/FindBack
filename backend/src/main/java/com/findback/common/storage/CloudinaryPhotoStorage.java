@@ -4,8 +4,12 @@ import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import java.io.IOException;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class CloudinaryPhotoStorage implements PhotoStorage {
+
+	private static final Logger log = LoggerFactory.getLogger(CloudinaryPhotoStorage.class);
 
 	private final Cloudinary cloudinary;
 
@@ -34,5 +38,39 @@ public class CloudinaryPhotoStorage implements PhotoStorage {
 		} catch (IOException ex) {
 			throw new IllegalStateException("Failed to upload photo to Cloudinary", ex);
 		}
+	}
+
+	@Override
+	public void delete(String url) {
+		String publicId = extractPublicId(url);
+		if (publicId == null) {
+			return;
+		}
+		try {
+			cloudinary.uploader().destroy(publicId, ObjectUtils.asMap("resource_type", "image"));
+		} catch (Exception ex) {
+			log.warn("Failed to delete Cloudinary photo (publicId={})", publicId, ex);
+		}
+	}
+
+	private String extractPublicId(String url) {
+		if (url == null || url.isBlank()) {
+			return null;
+		}
+		int uploadIdx = url.indexOf("/upload/");
+		if (uploadIdx < 0) {
+			return null;
+		}
+		String path = url.substring(uploadIdx + "/upload/".length());
+		int queryIdx = path.indexOf('?');
+		if (queryIdx >= 0) {
+			path = path.substring(0, queryIdx);
+		}
+		path = path.replaceFirst("^v\\d+/", "");
+		int dotIdx = path.lastIndexOf('.');
+		if (dotIdx > 0) {
+			path = path.substring(0, dotIdx);
+		}
+		return path.isBlank() ? null : path;
 	}
 }

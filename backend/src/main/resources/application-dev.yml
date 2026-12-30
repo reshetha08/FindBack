@@ -9,6 +9,13 @@ management:
     health:
       show-details: always
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+
 app:
   # Empty disables college email domain restriction in dev.
   allowed-email-domains: ""

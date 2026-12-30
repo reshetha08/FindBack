@@ -19,6 +19,7 @@ import com.findback.claim.ClaimRepository;
 import com.findback.claim.ClaimStatus;
 import com.findback.common.audit.AuditService;
 import com.findback.common.mail.EmailService;
+import com.findback.common.storage.PhotoStorage;
 import com.findback.desk.Desk;
 import com.findback.item.Item;
 import com.findback.item.ItemAnswerRepository;
@@ -58,6 +59,9 @@ class ScheduledJobsServiceTest {
 	private ClaimAnswerRepository claimAnswerRepository;
 
 	@Mock
+	private PhotoStorage photoStorage;
+
+	@Mock
 	private AuditService auditService;
 
 	@Mock
@@ -73,6 +77,7 @@ class ScheduledJobsServiceTest {
 				itemAnswerRepository,
 				claimRepository,
 				claimAnswerRepository,
+				photoStorage,
 				auditService,
 				emailService);
 		jobsService = new ScheduledJobsService(

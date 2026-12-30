@@ -5,6 +5,7 @@ import com.findback.item.dto.CreateItemRequest;
 import com.findback.item.dto.FinderItemResponse;
 import com.findback.item.dto.PublicItemPageResponse;
 import com.findback.item.dto.PublicItemResponse;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,6 +51,7 @@ public class ItemController {
 	}
 
 	@GetMapping
+	@Operation(summary = "Search open found items (public view, excludes ID cards)")
 	public PublicItemPageResponse searchItems(
 			@RequestParam(required = false) Long categoryId,
 			@RequestParam(required = false) Long placeId,
@@ -63,6 +65,7 @@ public class ItemController {
 	}
 
 	@GetMapping("/{id}")
+	@Operation(summary = "Get public details of an open found item")
 	public PublicItemResponse getPublicItem(@PathVariable Long id) {
 		return itemService.getPublicItem(id);
 	}

@@ -1,6 +1,7 @@
 package com.findback.common.config;
 
 import com.findback.auth.jwt.JwtFilter;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,19 +32,35 @@ public class SecurityConfig {
 
 	private final JwtFilter jwtFilter;
 	private final HandlerExceptionResolver exceptionResolver;
+	private final Clock clock;
 	private final String allowedOrigin;
+	private final int authRateLimit;
+	private final int searchRateLimit;
+	private final boolean swaggerEnabled;
 
 	public SecurityConfig(
 			JwtFilter jwtFilter,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
-			@Value("${app.cors.allowed-origin}") String allowedOrigin) {
+			Clock clock,
+			@Value("${app.cors.allowed-origin}") String allowedOrigin,
+			@Value("${app.rate-limit.auth-per-minute:10}") int authRateLimit,
+			@Value("${app.rate-limit.search-per-minute:60}") int searchRateLimit,
+			@Value("${springdoc.swagger-ui.enabled:false}") boolean swaggerEnabled) {
 		this.jwtFilter = jwtFilter;
 		this.exceptionResolver = exceptionResolver;
+		this.clock = clock;
 		this.allowedOrigin = allowedOrigin;
+		this.authRateLimit = authRateLimit;
+		this.searchRateLimit = searchRateLimit;
+		this.swaggerEnabled = swaggerEnabled;
 	}
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+		// Instantiated here (not as a Spring bean) so it runs only once, after JwtFilter.
+		RateLimitFilter rateLimitFilter = new RateLimitFilter(
+				exceptionResolver, clock, authRateLimit, searchRateLimit);
+
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
@@ -53,14 +70,19 @@ public class SecurityConfig {
 								exceptionResolver.resolveException(request, response, null, ex))
 						.accessDeniedHandler((request, response, ex) ->
 								exceptionResolver.resolveException(request, response, null, ex)))
-				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/actuator/health").permitAll()
-						.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/v1/auth/verify").permitAll()
-						.requestMatchers("/api/v1/admin/**").hasRole("COORDINATOR")
-						.requestMatchers("/api/v1/desk/**").hasRole("DESK_STAFF")
-						.anyRequest().authenticated())
-				.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+				.authorizeHttpRequests(auth -> {
+					auth.requestMatchers("/actuator/health").permitAll()
+							.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+							.requestMatchers(HttpMethod.GET, "/api/v1/auth/verify").permitAll();
+					if (swaggerEnabled) {
+						auth.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll();
+					}
+					auth.requestMatchers("/api/v1/admin/**").hasRole("COORDINATOR")
+							.requestMatchers("/api/v1/desk/**").hasRole("DESK_STAFF")
+							.anyRequest().authenticated();
+				})
+				.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+				.addFilterAfter(rateLimitFilter, JwtFilter.class);
 		return http.build();
 	}
 

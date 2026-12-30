@@ -14,4 +14,9 @@ public class DevPhotoStorage implements PhotoStorage {
 		log.info("[DEV PHOTO STORAGE] Skipping upload ({} bytes, {}, folder={}) -> {}", content.length, contentType, folder, url);
 		return url;
 	}
+
+	@Override
+	public void delete(String url) {
+		log.info("[DEV PHOTO STORAGE] Skipping delete -> {}", url);
+	}
 }
