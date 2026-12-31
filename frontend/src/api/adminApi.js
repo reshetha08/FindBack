@@ -16,6 +16,11 @@ export async function listUsers(role) {
   return data;
 }
 
+export async function createDeskStaff(payload) {
+  const { data } = await api.post("/admin/users", payload);
+  return data;
+}
+
 export async function assignDesk(userId, role, deskId) {
   const payload = {
     role,

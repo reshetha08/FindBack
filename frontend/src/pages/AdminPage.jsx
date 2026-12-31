@@ -15,6 +15,7 @@ import AlertMessage from "../components/AlertMessage";
 import ConfirmModal from "../components/ConfirmModal";
 import DeskAdminTable from "../features/admin/DeskAdminTable";
 import DeskFormModal from "../features/admin/DeskFormModal";
+import AddDeskStaffForm from "../features/admin/AddDeskStaffForm";
 import UserAdminTable from "../features/admin/UserAdminTable";
 import JobsPanel from "../features/admin/JobsPanel";
 
@@ -204,15 +205,25 @@ export default function AdminPage() {
         )}
 
         {!loading && tab === "users" && (
-          <UserAdminTable
-            users={users}
-            desks={desks}
-            roleFilter={roleFilter}
-            busy={busy}
-            onRoleFilterChange={setRoleFilter}
-            onAssignDesk={handleAssignDesk}
-            onToggleStatus={handleToggleStatus}
-          />
+          <div className="space-y-5">
+            <AddDeskStaffForm
+              desks={desks}
+              onCreated={async (created) => {
+                setError("");
+                setNotice(`Created desk staff account for ${created.fullName} (${created.email}).`);
+                await loadUsers(roleFilter);
+              }}
+            />
+            <UserAdminTable
+              users={users}
+              desks={desks}
+              roleFilter={roleFilter}
+              busy={busy}
+              onRoleFilterChange={setRoleFilter}
+              onAssignDesk={handleAssignDesk}
+              onToggleStatus={handleToggleStatus}
+            />
+          </div>
         )}
 
         {!loading && tab === "jobs" && (

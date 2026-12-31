@@ -2,17 +2,33 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { getMe, login as loginApi } from "../api/authApi";
 import { TOKEN_KEY, setUnauthorizedHandler } from "../api/client";
 
+const LAST_ROLE_KEY = "findback_last_role";
 const AuthContext = createContext(null);
+
+export function loginPathForRole(role) {
+  if (role === "DESK_STAFF") return "/staff/login";
+  if (role === "COORDINATOR") return "/admin/login";
+  return "/login";
+}
+
+export function homePathForRole(role) {
+  if (role === "DESK_STAFF") return "/desk";
+  if (role === "COORDINATOR") return "/admin";
+  return "/";
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const [lastRole, setLastRole] = useState(() => localStorage.getItem(LAST_ROLE_KEY) || "USER");
   const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
 
   const logout = useCallback(() => {
+    const loginPath = loginPathForRole(localStorage.getItem(LAST_ROLE_KEY) || "USER");
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
+    return loginPath;
   }, []);
 
   useEffect(() => {
@@ -32,6 +48,8 @@ export function AuthProvider({ children }) {
     getMe()
       .then((me) => {
         if (!cancelled) {
+          localStorage.setItem(LAST_ROLE_KEY, me.role);
+          setLastRole(me.role);
           setUser(me);
         }
       })
@@ -51,16 +69,32 @@ export function AuthProvider({ children }) {
     };
   }, [logout]);
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email, password, expectedRole) => {
     const data = await loginApi({ email, password });
+    if (expectedRole && data.user.role !== expectedRole) {
+      const err = new Error("Use the correct login page for your account");
+      err.isRoleMismatch = true;
+      throw err;
+    }
     localStorage.setItem(TOKEN_KEY, data.accessToken);
+    localStorage.setItem(LAST_ROLE_KEY, data.user.role);
+    setLastRole(data.user.role);
     setToken(data.accessToken);
     setUser(data.user);
     return data.user;
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        lastLoginPath: loginPathForRole(lastRole),
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

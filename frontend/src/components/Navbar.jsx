@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
+import { loginPathForRole, useAuth } from "../auth/AuthContext";
 
 function navClass({ isActive }) {
   return isActive
@@ -14,9 +14,12 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   function handleLogout() {
-    logout();
+    const loginPath = user?.role ? loginPathForRole(user.role) : logout();
+    if (user?.role) {
+      logout();
+    }
     setMenuOpen(false);
-    navigate("/login");
+    navigate(loginPath, { replace: true });
   }
 
   return (
@@ -68,6 +71,9 @@ export default function Navbar() {
                     Admin
                   </NavLink>
                 )}
+                <NavLink to="/change-password" className={navClass}>
+                  Password
+                </NavLink>
                 <div className="ml-3 pl-3 border-l border-white/15 flex items-center gap-3">
                   <span className="text-xs text-slate-300 hidden lg:inline">
                     {user.fullName}
@@ -123,6 +129,9 @@ export default function Navbar() {
                     Admin
                   </NavLink>
                 )}
+                <NavLink to="/change-password" className={navClass} onClick={() => setMenuOpen(false)}>
+                  Change password
+                </NavLink>
                 <div className="pt-2 mt-2 border-t border-white/10 flex items-center justify-between px-3">
                   <span className="text-xs text-slate-300">
                     {user.fullName} ({user.role})

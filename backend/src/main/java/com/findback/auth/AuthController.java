@@ -1,5 +1,6 @@
 package com.findback.auth;
 
+import com.findback.auth.dto.ChangePasswordRequest;
 import com.findback.auth.dto.LoginRequest;
 import com.findback.auth.dto.LoginResponse;
 import com.findback.auth.dto.MessageResponse;
@@ -45,5 +46,12 @@ public class AuthController {
 	@GetMapping("/me")
 	public UserResponse me(@AuthenticationPrincipal AuthUser currentUser) {
 		return authService.getCurrentUser(currentUser.id());
+	}
+
+	@PostMapping("/me/password")
+	public MessageResponse changePassword(
+			@AuthenticationPrincipal AuthUser currentUser,
+			@Valid @RequestBody ChangePasswordRequest request) {
+		return authService.changePassword(currentUser.id(), request);
 	}
 }

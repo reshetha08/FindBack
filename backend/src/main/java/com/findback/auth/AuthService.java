@@ -1,17 +1,20 @@
 package com.findback.auth;
 
+import com.findback.auth.dto.ChangePasswordRequest;
 import com.findback.auth.dto.LoginRequest;
 import com.findback.auth.dto.LoginResponse;
 import com.findback.auth.dto.MessageResponse;
 import com.findback.auth.dto.RegisterRequest;
 import com.findback.auth.dto.UserResponse;
 import com.findback.auth.jwt.JwtService;
+import com.findback.common.audit.AuditService;
 import com.findback.common.exception.ConflictException;
 import com.findback.common.exception.ForbiddenActionException;
 import com.findback.common.exception.NotFoundException;
 import com.findback.common.exception.RuleViolationException;
 import com.findback.common.exception.UnauthorizedException;
 import com.findback.common.mail.EmailService;
+import com.findback.user.EmailDomainPolicy;
 import com.findback.user.EmailVerificationToken;
 import com.findback.user.EmailVerificationTokenRepository;
 import com.findback.user.User;
@@ -23,11 +26,11 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,6 +46,7 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtService jwtService;
 	private final EmailService emailService;
+	private final AuditService auditService;
 	private final List<String> allowedEmailDomains;
 	private final String verificationBaseUrl;
 	private final long tokenExpirationHours;
@@ -53,6 +57,7 @@ public class AuthService {
 			PasswordEncoder passwordEncoder,
 			JwtService jwtService,
 			EmailService emailService,
+			AuditService auditService,
 			@Value("${app.allowed-email-domains:}") String allowedEmailDomainsRaw,
 			@Value("${app.verification.base-url}") String verificationBaseUrl,
 			@Value("${app.verification.token-expiration-hours}") long tokenExpirationHours) {
@@ -61,15 +66,16 @@ public class AuthService {
 		this.passwordEncoder = passwordEncoder;
 		this.jwtService = jwtService;
 		this.emailService = emailService;
-		this.allowedEmailDomains = parseDomains(allowedEmailDomainsRaw);
+		this.auditService = auditService;
+		this.allowedEmailDomains = EmailDomainPolicy.parseDomains(allowedEmailDomainsRaw);
 		this.verificationBaseUrl = verificationBaseUrl;
 		this.tokenExpirationHours = tokenExpirationHours;
 	}
 
 	@Transactional
 	public MessageResponse register(RegisterRequest request) {
-		String email = request.email().trim().toLowerCase(Locale.ROOT);
-		checkAllowedDomain(email);
+		String email = EmailDomainPolicy.normalizeEmail(request.email());
+		EmailDomainPolicy.checkAllowedDomain(email, allowedEmailDomains);
 
 		if (userRepository.existsByEmailIgnoreCase(email)) {
 			throw new ConflictException("An account with this email already exists");
@@ -148,26 +154,16 @@ public class AuthService {
 		return UserResponse.from(user);
 	}
 
-	private void checkAllowedDomain(String email) {
-		if (allowedEmailDomains.isEmpty()) {
-			return;
+	@Transactional
+	public MessageResponse changePassword(Long userId, ChangePasswordRequest request) {
+		User user = userRepository.findById(userId)
+				.orElseThrow(() -> new NotFoundException("User not found"));
+		if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+			throw new RuleViolationException("Current password is incorrect");
 		}
-		int atIndex = email.lastIndexOf('@');
-		String domain = atIndex >= 0 ? email.substring(atIndex + 1) : "";
-		if (!allowedEmailDomains.contains(domain)) {
-			throw new RuleViolationException("Registration requires a college email address");
-		}
-	}
-
-	private List<String> parseDomains(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return List.of();
-		}
-		return Arrays.stream(raw.split(","))
-				.map(String::trim)
-				.filter(s -> !s.isEmpty())
-				.map(s -> s.toLowerCase(Locale.ROOT))
-				.toList();
+		user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+		auditService.log(user.getId(), "USER_PASSWORD_CHANGED", "USER", user.getId(), Map.of());
+		return new MessageResponse("Password changed successfully.");
 	}
 
 	private String normalizeOptional(String value) {

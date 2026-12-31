@@ -19,3 +19,8 @@ export async function getMe() {
   const { data } = await api.get("/me");
   return data;
 }
+
+export async function changePassword(payload) {
+  const { data } = await api.post("/me/password", payload);
+  return data;
+}

@@ -1,29 +1,34 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext";
+import { Link, useNavigate } from "react-router-dom";
+import { homePathForRole, useAuth } from "../../auth/AuthContext";
 import { extractApiError } from "../../api/client";
 import AlertMessage from "../../components/AlertMessage";
 
-export default function LoginForm() {
+export default function LoginForm({
+  expectedRole = "USER",
+  showRegister = true,
+  otherLogins = [],
+}) {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState({ message: "", fieldErrors: {} });
-
-  const from = location.state?.from || "/";
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError({ message: "", fieldErrors: {} });
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(from, { replace: true });
+      const user = await login(email.trim(), password, expectedRole);
+      navigate(homePathForRole(user.role), { replace: true });
     } catch (err) {
-      setError(extractApiError(err, "Login failed."));
+      if (err?.isRoleMismatch) {
+        setError({ message: "Use the correct login page for your account", fieldErrors: {} });
+      } else {
+        setError(extractApiError(err, "Login failed."));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -70,12 +75,24 @@ export default function LoginForm() {
         {submitting ? "Logging in..." : "Log in"}
       </button>
 
-      <p className="text-sm text-center text-slate-600 pt-2">
-        New to Findback?{" "}
-        <Link to="/register" className="font-semibold text-teal-700 hover:underline">
-          Create an account
-        </Link>
-      </p>
+      {showRegister && (
+        <p className="text-sm text-center text-slate-600 pt-2">
+          New to Findback?{" "}
+          <Link to="/register" className="font-semibold text-teal-700 hover:underline">
+            Create an account
+          </Link>
+        </p>
+      )}
+
+      {otherLogins.length > 0 && (
+        <div className="pt-3 mt-3 border-t border-slate-200 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600">
+          {otherLogins.map((link) => (
+            <Link key={link.to} to={link.to} className="font-semibold text-[#0b1f3a] hover:underline">
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

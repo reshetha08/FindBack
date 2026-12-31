@@ -3,8 +3,11 @@ import Layout from "./components/Layout";
 import ProtectedRoute from "./auth/ProtectedRoute";
 import RoleRoute from "./auth/RoleRoute";
 import LoginPage from "./pages/LoginPage";
+import StaffLoginPage from "./pages/StaffLoginPage";
+import AdminLoginPage from "./pages/AdminLoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 import SearchPage from "./pages/SearchPage";
 import ItemDetailPage from "./pages/ItemDetailPage";
 import ReportItemPage from "./pages/ReportItemPage";
@@ -19,6 +22,8 @@ export default function App() {
     <Layout>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/staff/login" element={<StaffLoginPage />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/api/v1/auth/verify" element={<VerifyEmailPage />} />
 
@@ -63,9 +68,17 @@ export default function App() {
           }
         />
         <Route
-          path="/desk"
+          path="/change-password"
           element={
             <ProtectedRoute>
+              <ChangePasswordPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/desk"
+          element={
+            <ProtectedRoute loginPath="/staff/login">
               <RoleRoute allowedRoles={["DESK_STAFF"]}>
                 <DeskPage />
               </RoleRoute>
@@ -75,7 +88,7 @@ export default function App() {
         <Route
           path="/admin"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute loginPath="/admin/login">
               <RoleRoute allowedRoles={["COORDINATOR"]}>
                 <AdminPage />
               </RoleRoute>
