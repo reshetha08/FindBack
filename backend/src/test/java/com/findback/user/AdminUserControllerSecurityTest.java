@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 
 @WebMvcTest(AdminUserController.class)
 @Import({SecurityConfig.class, JwtFilter.class, AdminUserControllerSecurityTest.ClockTestConfig.class})
@@ -36,6 +37,12 @@ class AdminUserControllerSecurityTest {
 		@Bean
 		Clock clock() {
 			return Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC);
+		}
+		@Bean
+		FilterRegistrationBean<JwtFilter> jwtFilterRegistration(JwtFilter filter) {
+			FilterRegistrationBean<JwtFilter> registration = new FilterRegistrationBean<>(filter);
+			registration.setEnabled(false);
+			return registration;
 		}
 	}
 
